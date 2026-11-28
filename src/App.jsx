@@ -200,6 +200,14 @@ const [month,setMonth]=useState(()=>{
     if(!date){showToast(t("日付を選択","날짜 선택"),"error");return;}
     if(isOff(date)){showToast(t("公休日・日曜は申請不可","공휴일·일요일 신청 불가"),"error");return;}
     if(requests.find(r=>r.emp_id===empId&&r.date===date)){showToast(t("既に申請済み","이미 신청함"),"error");return;}
+    if(type==="有給休暇"){
+      const need=half?0.5:1;
+      const have=Number(employees.find(e=>e.id===empId)?.remaining_paid_leave)||0;
+      if(need>have){
+        showToast(t("有給残日数が足りないため申請できません","잔여 유급휴가가 부족해 신청할 수 없습니다")+` (${t("残","잔여")} ${have}${t("日","일")} / ${t("必要","필요")} ${need}${t("日","일")})`,"error");
+        return;
+      }
+    }
     setSubmitting(true);
     if(type==="選択休暇"){
       const dow=new Date(date).getDay();
@@ -625,6 +633,10 @@ function EmployeeView({lang,t,currentUser,employees,requests,year,month,prevMont
                     {r.type==="選択休暇"?t("選択休暇","선택휴무"):r.half?t("半休","반차"):t("有給休暇","유급휴가")}
                   </span>
                 </div>
+                {r.status==="pending"&&r.type==="有給休暇"&&(r.half?0.5:1)>(Number(currentUser.remaining_paid_leave)||0)&&
+                  <div style={{fontSize:11,color:"#dc2626",fontWeight:700,marginTop:4}}>
+                    ⚠ {t("有給残が不足のため承認されません","잔여 유급휴가 부족 — 승인 불가")} ({t("残","잔여")} {Number(currentUser.remaining_paid_leave)||0}{t("日","일")})
+                  </div>}
                 {r.status==="pending"&&
                   <button style={S.cancelBtn} onClick={()=>cancel(r.id)}>{t("キャンセル","취소")}</button>}
               </div>
@@ -821,6 +833,10 @@ function AdminView({lang,t,employees,allAccounts,requests,year,month,prevMonth,n
                       <span style={{fontSize:12,color:"#6b7280"}}>{r.date}</span>
                     </div>
                     {r.note&&<div style={{fontSize:11,color:"#9ca3af",marginTop:2}}>{r.note}</div>}
+                    {r.type==="有給休暇"&&(r.half?0.5:1)>(Number(emp?.remaining_paid_leave)||0)&&
+                      <div style={{fontSize:11,color:"#dc2626",fontWeight:700,marginTop:3}}>
+                        ⚠ {t("有給残不足","잔여 유급 부족")}: {t("残","잔여")} {Number(emp?.remaining_paid_leave)||0}{t("日","일")} / {t("必要","필요")} {r.half?0.5:1}{t("日","일")} — {t("承認不可","승인 불가")}
+                      </div>}
                   </div>
                 </div>
                 <div style={{display:"flex",gap:8}}>
