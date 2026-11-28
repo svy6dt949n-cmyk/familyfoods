@@ -218,6 +218,12 @@ const [month,setMonth]=useState(()=>{
 
   async function approve(id){
     const req=requests.find(r=>r.id===id);
+    const needPaid=req.type==="有給休暇"?(req.half?0.5:1):0;
+    const have=Number(employees.find(e=>e.id===req.emp_id)?.remaining_paid_leave)||0;
+    if(needPaid>have){
+      showToast(t("有給残日数が足りないため承認できません","잔여 유급휴가가 부족해 승인할 수 없습니다")+` (${t("残","잔여")} ${have}${t("日","일")} / ${t("必要","필요")} ${needPaid}${t("日","일")})`,"error");
+      return;
+    }
     try{
       await db.updateRequest(id,{status:"approved"});
       setRequests(p=>p.map(r=>r.id===id?{...r,status:"approved"}:r));
