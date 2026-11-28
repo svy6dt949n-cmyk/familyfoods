@@ -185,6 +185,32 @@
 .sugg-box div:last-child{border-bottom:0}
 .sugg-box div:hover,.sugg-box div.on{background:#eaf3ff}
 .sugg-box small{color:#8a94a0;margin-left:6px}
+  /* ===== modes: 販売=赤 / 仕入=青 ===== */
+  body[data-mode="sales"]{--accent:#b8372a;--accent-2:#8f2a20;--accent-soft:#fbeae8;--bg-grad:#f7eceb;--tax8:#b8372a;}
+  body[data-mode="purchase"]{--accent:#2f6fb0;--accent-2:#245589;--accent-soft:#e6eff9;--bg-grad:#e9f0f8;--tax8:#2f6fb0;}
+  body[data-mode="split"]{--accent:#3a3f45;--accent-2:#25292d;--bg-grad:#eceeef;}
+  body.embedded header.topbar{display:none;}
+  body.embedded{padding-bottom:12px;}
+  body.embedded .wrap{padding-top:12px;}
+  .modebar{display:flex;gap:10px;align-items:center;flex-wrap:nowrap;}
+  .seg{display:inline-flex;background:rgba(255,255,255,.18);border-radius:10px;padding:3px;gap:2px;}
+  .seg button{white-space:nowrap;flex:0 0 auto;border:0;background:transparent;color:#fff;font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:8px;cursor:pointer;}
+  .seg button.on{background:#fff;color:#25292d;font-weight:800;}
+  .modebar select{font:inherit;font-size:12px;border-radius:8px;border:0;padding:6px 8px;}
+  #splitWrap{display:flex;height:calc(100vh - 110px);border-top:3px solid #1d1d1d;}
+  #splitWrap[hidden]{display:none;}
+  .sp-pane{display:flex;flex-direction:column;min-width:0;}
+  .sp-pane + .sp-pane{border-left:3px solid #1d1d1d;}
+  .sp-head{display:flex;justify-content:space-between;align-items:center;color:#fff;padding:6px 12px;font-weight:800;font-size:14px;}
+  .sp-head.s{background:#b8372a;} .sp-head.p{background:#2f6fb0;}
+  .sp-zoom{display:flex;gap:6px;align-items:center;font-weight:500;font-size:12px;}
+  .sp-zoom button{border:0;background:rgba(255,255,255,.25);color:#fff;border-radius:6px;padding:2px 9px;cursor:pointer;font-size:14px;}
+  .sp-pane iframe{flex:1;width:100%;border:0;background:var(--bg);}
+  .pl-warn{background:var(--warn-soft);color:#8a5a00;border:1px solid #f0c987;border-radius:8px;padding:6px 10px;font-size:12.5px;margin-top:6px;}
+  #view-p-entry table{min-width:680px;} #view-p-entry td input,#view-p-entry td select{width:100%;min-width:70px;} #view-p-entry td:first-child input{min-width:230px;}
+  .modebar{flex:0 0 auto;}
+  .st-pill{font-size:11px;font-weight:700;padding:2px 9px;border-radius:10px;color:#fff;white-space:nowrap;}
+  .st-received{background:#2f6fb0;} .st-pending_approval{background:#d78a1d;} .st-ordered{background:#6b7280;} .st-draft{background:#9ca3af;} .st-rejected,.st-cancelled{background:#c0392b;}
 </style>
 </head>
 <body>
@@ -193,13 +219,22 @@
   <div class="wrap">
     <div>
       <h1>FamilyFoods 納品書システム</h1>
-      <div class="sub" id="who">販売管理 · 四季の旅ほか取引先 · v1024-1810</div>
+      <div class="sub" id="who">販売管理 · 四季の旅ほか取引先 · v1128-0930</div>
+    </div>
+    <div class="modebar no-print" id="modeBar" hidden>
+      <div class="seg" id="modeSeg"><button data-m="sales" onclick="App.setMode('sales')">販売のみ</button><button data-m="split" onclick="App.setMode('split')">半分ずつ</button><button data-m="purchase" onclick="App.setMode('purchase')">仕入のみ</button></div>
+      <select id="splitRatio" onchange="App.setRatio(this.value)" title="左右の幅の割合"><option value="50">販売 50 : 仕入 50</option><option value="60">販売 60 : 仕入 40</option><option value="40">販売 40 : 仕入 60</option><option value="70">販売 70 : 仕入 30</option><option value="30">販売 30 : 仕入 70</option></select>
     </div>
     <div class="no-print" id="topActions" hidden>
       <button class="btn btn-ghost" onclick="App.logout()">ログアウト</button>
     </div>
   </div>
 </header>
+
+<div id="splitWrap" hidden>
+  <div class="sp-pane" id="spS"><div class="sp-head s"><span>販売</span><span class="sp-zoom">拡大 <button onclick="App.paneZoom('S',-10)">－</button><span id="zS">100%</span><button onclick="App.paneZoom('S',10)">＋</button></span></div><iframe id="frS" title="販売"></iframe></div>
+  <div class="sp-pane" id="spP"><div class="sp-head p"><span>仕入</span><span class="sp-zoom">拡大 <button onclick="App.paneZoom('P',-10)">－</button><span id="zP">100%</span><button onclick="App.paneZoom('P',10)">＋</button></span></div><iframe id="frP" title="仕入"></iframe></div>
+</div>
 
 <div class="wrap">
 
@@ -259,6 +294,9 @@
       <button id="tab-bill" class="btn" onclick="App.showTab('bill')">請求書</button>
       <button id="tab-collect" class="btn" onclick="App.showTab('collect')">集金</button>
       <button id="tab-pay" class="btn" onclick="App.showTab('pay')">入金</button>
+      <button id="tab-p-entry" class="btn" onclick="App.showTab('p-entry')" hidden>仕入入力</button>
+      <button id="tab-p-history" class="btn" onclick="App.showTab('p-history')" hidden>仕入履歴・単価</button>
+      <button id="tab-p-supplier" class="btn" onclick="App.showTab('p-supplier')" hidden>仕入先</button>
       <button id="tab-products" class="btn" onclick="App.showTab('products')">商品マスター</button>
       <button id="tab-staff" class="btn" onclick="App.showTab('staff')" hidden>担当者管理</button>
     </div>
@@ -546,6 +584,67 @@
     </div>
 
     <!-- SEARCH -->
+    <!-- ===== PURCHASE (仕入) ===== -->
+    <div id="view-p-entry" hidden>
+      <div class="card">
+        <h2>仕入入力</h2>
+        <div class="row">
+          <div class="field"><label>仕入先</label><select id="pSup"></select></div>
+          <div class="field"><label>入荷日</label><input id="pDate" type="date"></div>
+          <div class="field"><label>伝票番号（任意）</label><input id="pSlip"></div>
+          <div class="field" style="flex:2;"><label>メモ（任意）</label><input id="pMemo"></div>
+        </div>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th style="min-width:260px;">商品（コード・商品名で検索）</th><th style="width:90px;">数量</th><th style="width:120px;">仕入単価（税抜）</th><th style="width:70px;">税率</th><th style="width:110px;" class="num">金額（税抜）</th><th style="width:40px;"></th></tr></thead>
+          <tbody id="pLines"></tbody></table></div>
+        <datalist id="pProdList"></datalist>
+        <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-sm" onclick="App.pAddLine()">＋ 行を追加</button>
+          <span id="pTotals" style="margin-left:auto;font-weight:800;"></span>
+        </div>
+        <div id="pWarn"></div>
+        <div style="margin-top:14px;"><button class="btn btn-accent" onclick="App.pSave()">仕入を登録する</button> <span id="pMsg" class="hint"></span></div>
+      </div>
+    </div>
+
+    <div id="view-p-history" hidden>
+      <div class="card">
+        <h2>仕入履歴</h2>
+        <div class="row">
+          <div class="field"><label>期間（から）</label><input id="phFrom" type="date" onchange="App.pLoadHist()"></div>
+          <div class="field"><label>（まで）</label><input id="phTo" type="date" onchange="App.pLoadHist()"></div>
+          <div class="field"><label>仕入先</label><select id="phSup" onchange="App.pLoadHist()"></select></div>
+          <div class="field"><label>状態</label><select id="phStat" onchange="App.pLoadHist()"><option value="">すべて</option><option value="pending_approval">承認待ち</option><option value="received">入荷済</option><option value="rejected">却下</option><option value="cancelled">取消</option></select></div>
+        </div>
+        <div id="pHistList"></div>
+      </div>
+      <div class="card">
+        <h2 style="font-size:15px;">商品別の仕入単価</h2>
+        <div class="field"><input id="ppQ" list="pProdList" placeholder="商品名・コードで検索" onchange="App.pPriceFromInput()"></div>
+        <div id="pPrice"><div class="empty">商品を選ぶと、最新・平均・最安・最高の仕入単価と仕入先別の履歴が表示されます。</div></div>
+      </div>
+    </div>
+
+    <div id="view-p-supplier" hidden>
+      <div class="card">
+        <h2>仕入先</h2>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th style="min-width:160px;">仕入先名</th><th style="width:90px;">コード</th><th style="width:90px;">入荷日数</th><th style="width:90px;">余裕日数</th><th style="min-width:160px;">連絡先・メモ</th><th style="width:150px;"></th></tr></thead>
+          <tbody id="pSupBody"></tbody></table></div>
+      </div>
+      <div class="card">
+        <h2 style="font-size:15px;">仕入先を追加</h2>
+        <div class="row">
+          <div class="field" style="flex:2;"><label>仕入先名</label><input id="nsName"></div>
+          <div class="field"><label>コード（任意）</label><input id="nsCode"></div>
+          <div class="field"><label>入荷日数</label><input id="nsLead" type="number" value="2"></div>
+          <div class="field"><label>余裕日数</label><input id="nsBuf" type="number" value="2"></div>
+          <div class="field" style="flex:0 0 auto;align-self:flex-end;"><button class="btn btn-accent" onclick="App.pSupAdd()">追加</button></div>
+        </div>
+        <div id="pSupMsg" class="hint"></div>
+      </div>
+    </div>
+
     <!-- STAFF (owner only) -->
     <div id="view-staff" hidden>
       <div class="card">
@@ -1023,14 +1122,14 @@ const App = {
   // ---------- staff / roles ----------
   ROLE_LABEL: { owner:'社長', office:'事務', sales:'営業', purchaser:'仕入', accounting:'経理' },
   ROLE_TABS: {
-    owner:['customers','order','history','invoice','ship','bill','collect','pay','products','staff'],
-    office:['customers','order','history','invoice','ship','bill','collect','pay','products'],
+    owner:['customers','order','history','invoice','ship','bill','collect','pay','products','staff','p-entry','p-history','p-supplier'],
+    office:['customers','order','history','invoice','ship','bill','collect','pay','products','p-entry','p-history','p-supplier'],
     sales:['customers','order','history','invoice','collect'],
-    purchaser:['history','ship','products'],
+    purchaser:['history','ship','products','p-entry','p-history','p-supplier'],
     accounting:['history','invoice','bill','pay']
   },
-  ROLE_DEFAULT: { owner:'customers', office:'customers', sales:'customers', purchaser:'ship', accounting:'history' },
-  ALL_TABS: ['customers','order','history','invoice','ship','bill','collect','pay','products','staff'],
+  ROLE_DEFAULT: { owner:'customers', office:'customers', sales:'customers', purchaser:'p-entry', accounting:'history' },
+  ALL_TABS: ['customers','order','history','invoice','ship','bill','collect','pay','products','staff','p-entry','p-history','p-supplier'],
   me: null, staffList: [],
   canTab(t){ return !this.me || (this.ROLE_TABS[this.me.role]||[]).includes(t); },
   defaultTab(){ return this.me ? (this.ROLE_DEFAULT[this.me.role]||'customers') : 'customers'; },
@@ -3179,6 +3278,344 @@ function escapeAttr(s){ return escapeHtml(s); }
     if(f){ e.preventDefault(); App.readPhotoFile(f); }
   });
 })();
+
+// =====================================================================
+//  販売(赤) / 仕入(青) モード、分割画面、仕入機能
+// =====================================================================
+const PANE = new URLSearchParams(location.search).get('pane'); // 'sales' | 'purchase' when embedded in the split view
+if(PANE){ document.body.classList.add('embedded'); }
+Object.assign(App, {
+  SALES_TABS: ['customers','order','history','invoice','ship','bill','collect','pay','staff'],
+  PURCH_TABS: ['p-entry','p-history','p-supplier'],
+  mode: 'sales', _modeInit: false, suppliers: [], _costRows: null,
+  canSplit(){ return !PANE && this.me && (this.me.role==='owner' || this.me.role==='office'); },
+  tabInMode(t){
+    if(t==='products') return true;
+    if(this.mode==='purchase') return this.PURCH_TABS.includes(t) || (this.me && this.me.role==='purchaser' && (t==='history' || t==='ship'));
+    return this.SALES_TABS.includes(t);
+  },
+  initMode(){
+    this._modeInit = true;
+    const role = this.me ? this.me.role : 'owner';
+    let m;
+    if(PANE){ m = PANE; if(m==='purchase' && !['owner','office','purchaser'].includes(role)) m='sales'; if(m==='sales' && role==='purchaser') m='purchase'; }
+    else if(role==='purchaser') m = 'purchase';
+    else if(role==='owner' || role==='office'){
+      let s = null; try{ s = localStorage.getItem('viewMode'); }catch(e){}
+      m = (s==='sales'||s==='split'||s==='purchase') ? s : (window.innerWidth>=1100 ? 'split' : 'sales');
+    } else m = 'sales';
+    this.mode = m;
+    document.body.dataset.mode = m;
+    const mb = document.getElementById('modeBar'); if(mb) mb.hidden = !this.canSplit();
+    this.syncModeUi();
+  },
+  syncModeUi(){
+    document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on', b.dataset.m===this.mode));
+    const split = this.mode==='split';
+    const sw = document.getElementById('splitWrap'); if(sw) sw.hidden = !split;
+    const vm = document.getElementById('view-main'); if(vm) vm.hidden = split;
+    const ratio = document.getElementById('splitRatio'); if(ratio) ratio.hidden = !split;
+    if(split) this.buildSplit();
+  },
+  setMode(m){
+    if(!this.canSplit()) return;
+    this.mode = m; document.body.dataset.mode = m;
+    try{ localStorage.setItem('viewMode', m); }catch(e){}
+    this.syncModeUi();
+    this.applyRole();
+    if(m!=='split') this.showTab(this.defaultTab());
+  },
+  buildSplit(){
+    const fs = document.getElementById('frS'), fp = document.getElementById('frP');
+    if(!fs.getAttribute('src')) fs.setAttribute('src', location.pathname + '?pane=sales');
+    if(!fp.getAttribute('src')) fp.setAttribute('src', location.pathname + '?pane=purchase');
+    [['S',fs],['P',fp]].forEach(([k,f])=>{ f.onload = ()=>this.applyZoom(k); });
+    let r = '50'; try{ r = localStorage.getItem('splitRatio') || '50'; }catch(e){}
+    this.setRatio(r, true);
+    this.applyZoom('S'); this.applyZoom('P');
+    this.fitSplit();
+  },
+  fitSplit(){
+    const sw = document.getElementById('splitWrap'); if(!sw || sw.hidden) return;
+    sw.style.height = Math.max(300, window.innerHeight - sw.getBoundingClientRect().top) + 'px';
+  },
+  setRatio(r, silent){
+    r = parseInt(r,10)||50;
+    document.getElementById('spS').style.flex = '0 0 '+r+'%';
+    document.getElementById('spP').style.flex = '1 1 0';
+    const sel = document.getElementById('splitRatio'); if(sel) sel.value = String(r);
+    if(!silent){ try{ localStorage.setItem('splitRatio', String(r)); }catch(e){} }
+  },
+  zoomOf(k){ let z = 100; try{ z = parseInt(localStorage.getItem('zoom'+k),10) || 100; }catch(e){} return Math.min(200, Math.max(50, z)); },
+  paneZoom(k, d){
+    const z = Math.min(200, Math.max(50, this.zoomOf(k)+d));
+    try{ localStorage.setItem('zoom'+k, String(z)); }catch(e){}
+    this.applyZoom(k);
+  },
+  applyZoom(k){
+    const z = this.zoomOf(k);
+    const lab = document.getElementById('z'+k); if(lab) lab.textContent = z+'%';
+    const f = document.getElementById(k==='S'?'frS':'frP');
+    try{ if(f && f.contentDocument && f.contentDocument.documentElement) f.contentDocument.documentElement.style.zoom = (z/100); }catch(e){}
+  },
+  // ---------- applyRole / tabs (override) ----------
+  applyRole(){
+    if(!this._modeInit) this.initMode();
+    this.ALL_TABS.forEach(t=>{ const b = document.getElementById('tab-'+t); if(b) b.hidden = !(this.canTab(t) && this.tabInMode(t)); });
+  },
+  defaultTab(){
+    if(this.mode==='purchase') return (this.me && this.me.role==='purchaser') ? 'p-entry' : 'p-history';
+    return this.me ? (this.ROLE_DEFAULT[this.me.role]||'customers') : 'customers';
+  },
+  // ---------- 仕入 data ----------
+  async loadSuppliers(){
+    const { data } = await sb.from('suppliers').select('*').order('name');
+    this.suppliers = data || [];
+    return this.suppliers;
+  },
+  async loadCosts(force){
+    if(this._costRows && !force) return this._costRows;
+    const { data, error } = await sb.from('purchase_items').select('product_id,qty,unit_cost,tax_rate,purchases!inner(purchase_date,status,supplier_id,suppliers(name))').not('product_id','is',null).range(0,9999);
+    if(error){ this._costRows = []; return []; }
+    this._costRows = (data||[]).filter(r=>r.purchases && !['rejected','cancelled','draft'].includes(r.purchases.status))
+      .map(r=>({ pid:r.product_id, qty:Number(r.qty), cost:Number(r.unit_cost), rate:Number(r.tax_rate), date:r.purchases.purchase_date, sup:(r.purchases.suppliers&&r.purchases.suppliers.name)||'', status:r.purchases.status }))
+      .sort((a,b)=> a.date<b.date?1:a.date>b.date?-1:0);
+    return this._costRows;
+  },
+  costStats(pid){
+    const rows = (this._costRows||[]).filter(r=>r.pid===pid);
+    if(!rows.length) return null;
+    const cs = rows.map(r=>r.cost);
+    return { latest:rows[0], avg: cs.reduce((a,b)=>a+b,0)/cs.length, min:Math.min(...cs), max:Math.max(...cs), rows };
+  },
+  async pSettings(){
+    if(this._pset) return this._pset;
+    const { data } = await sb.from('purchase_settings').select('key,value');
+    const m = {}; (data||[]).forEach(r=>m[r.key]=Number(r.value));
+    this._pset = { approval: m.approval_amount||200000, upPct: m.price_up_pct||10 };
+    return this._pset;
+  },
+  // ---------- 仕入先 ----------
+  async pOpenSupplier(){
+    await this.loadSuppliers(); this.pSupRender();
+  },
+  pSupRender(){
+    const b = document.getElementById('pSupBody');
+    if(!this.suppliers.length){ b.innerHTML = '<tr><td colspan="6" class="empty">仕入先がまだありません。下から追加してください。</td></tr>'; return; }
+    b.innerHTML = this.suppliers.map(s=>`<tr style="${s.active?'':'opacity:.5;'}">
+      <td><input id="sn_${s.id}" value="${escapeHtml(s.name)}"></td>
+      <td><input id="sc_${s.id}" value="${escapeHtml(s.code||'')}"></td>
+      <td><input id="sl_${s.id}" type="number" value="${s.lead_days}"></td>
+      <td><input id="sb_${s.id}" type="number" value="${s.buffer_days}"></td>
+      <td><input id="sm_${s.id}" value="${escapeHtml(s.contact||'')}"></td>
+      <td style="white-space:nowrap;"><button class="btn btn-sm btn-accent" onclick="App.pSupSave('${s.id}')">保存</button>
+        <button class="btn btn-sm" onclick="App.pSupToggle('${s.id}',${s.active?'false':'true'})">${s.active?'無効':'有効に戻す'}</button></td></tr>`).join('');
+  },
+  async pSupAdd(){
+    const msg = document.getElementById('pSupMsg');
+    const name = document.getElementById('nsName').value.trim();
+    if(!name){ msg.textContent = '仕入先名を入力してください。'; return; }
+    const row = { name, code: document.getElementById('nsCode').value.trim()||null, lead_days: parseInt(document.getElementById('nsLead').value,10)||2, buffer_days: parseInt(document.getElementById('nsBuf').value,10)||2 };
+    const { error } = await sb.from('suppliers').insert(row);
+    if(error){ msg.textContent = '失敗: '+error.message; return; }
+    msg.textContent = '追加しました。'; document.getElementById('nsName').value=''; document.getElementById('nsCode').value='';
+    await this.pOpenSupplier();
+  },
+  async pSupSave(id){
+    const g = k=>document.getElementById(k+'_'+id).value;
+    const { error } = await sb.from('suppliers').update({ name:g('sn').trim(), code:g('sc').trim()||null, lead_days:parseInt(g('sl'),10)||0, buffer_days:parseInt(g('sb'),10)||0, contact:g('sm').trim()||null }).eq('id',id);
+    toast(error ? '失敗: '+error.message : '保存しました。');
+    if(!error) await this.loadSuppliers();
+  },
+  async pSupToggle(id, active){
+    const { error } = await sb.from('suppliers').update({ active }).eq('id',id);
+    if(error){ toast('失敗: '+error.message); return; }
+    await this.pOpenSupplier();
+  },
+  supOptions(withAll){
+    return (withAll?'<option value="">すべて</option>':'<option value="">選択してください</option>') + this.suppliers.filter(s=>s.active||withAll).map(s=>`<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+  },
+  // ---------- 仕入入力 ----------
+  _pl: [],
+  async pOpenEntry(){
+    await Promise.all([this.loadSuppliers(), this.loadCosts(true), this.pSettings()]);
+    const sel = document.getElementById('pSup'); const cur = sel.value;
+    sel.innerHTML = this.supOptions(false); if(cur) sel.value = cur;
+    const d = document.getElementById('pDate'); if(!d.value) d.value = todayStr();
+    document.getElementById('pProdList').innerHTML = this.products.map(p=>`<option value="${escapeHtml(p.name)} [${escapeHtml(p.code||'')}]"></option>`).join('');
+    if(!this._pl.length) this._pl = [this.pNewLine(), this.pNewLine(), this.pNewLine()];
+    this.pRenderLines();
+  },
+  pNewLine(){ return { pid:'', text:'', qty:'', cost:'', rate:8 }; },
+  pAddLine(){ this._pl.push(this.pNewLine()); this.pRenderLines(); },
+  pDelLine(i){ this._pl.splice(i,1); if(!this._pl.length) this._pl.push(this.pNewLine()); this.pRenderLines(); },
+  pFindProduct(text){
+    const m = /\[([^\]]*)\]\s*$/.exec(text||'');
+    if(m && m[1]){ const p = this.products.find(x=>x.code===m[1]); if(p) return p; }
+    const t = this.hnorm(text); if(!t) return null;
+    const exact = this.products.find(x=>this.hnorm(x.name)===t); if(exact) return exact;
+    const hits = this.histMatchProds(text); return hits.length===1 ? hits[0] : null;
+  },
+  pLineInput(i, f, v){
+    const L = this._pl[i];
+    if(f==='text'){
+      L.text = v; const p = this.pFindProduct(v);
+      if(p && p.id!==L.pid){
+        L.pid = p.id; L.rate = Number(p.tax_rate)||8;
+        const st = this.costStats(p.id); if(st && (L.cost===''||L.cost==null)) L.cost = st.latest.cost;
+        this.pRenderLines(); return;
+      }
+      if(!p) L.pid = '';
+    } else L[f] = v;
+    this.pUpdateCalc();
+  },
+  pRenderLines(){
+    document.getElementById('pLines').innerHTML = this._pl.map((L,i)=>`<tr>
+      <td><input list="pProdList" value="${escapeHtml(L.text)}" onchange="App.pLineInput(${i},'text',this.value)" placeholder="商品名・コード"></td>
+      <td><input type="number" min="0" step="any" value="${L.qty}" oninput="App.pLineInput(${i},'qty',this.value)"></td>
+      <td><input type="number" min="0" step="any" value="${L.cost}" oninput="App.pLineInput(${i},'cost',this.value)"></td>
+      <td><select onchange="App.pLineInput(${i},'rate',parseInt(this.value,10))"><option value="8" ${L.rate==8?'selected':''}>8%</option><option value="10" ${L.rate==10?'selected':''}>10%</option></select></td>
+      <td class="num" id="pAmt${i}"></td>
+      <td><button class="btn btn-sm" onclick="App.pDelLine(${i})">✕</button></td></tr>`).join('');
+    this.pUpdateCalc();
+  },
+  pCalc(){
+    let sub=0, tax=0; const warns=[]; const reasons=[]; const set = this._pset||{approval:200000,upPct:10};
+    this._pl.forEach((L,i)=>{
+      const q=Number(L.qty), c=Number(L.cost); const amt = (q>0&&c>=0)? Math.round(q*c):0;
+      const cell = document.getElementById('pAmt'+i); if(cell) cell.textContent = amt? yen(amt):'';
+      if(!L.pid||!(q>0)) return;
+      sub += amt; tax += Math.round(amt*L.rate/100);
+      const st = this.costStats(L.pid);
+      const nm = (this.products.find(p=>p.id===L.pid)||{}).name||L.text;
+      if(!st){ reasons.push('新商品: '+nm); warns.push('🆕 '+nm+'：仕入履歴がありません（社長の承認が必要です）'); }
+      else if(c > st.latest.cost*(1+set.upPct/100)){
+        const pct = ((c/st.latest.cost-1)*100).toFixed(1);
+        reasons.push(nm+' 単価+'+pct+'%'); warns.push('⚠ '+nm+'：前回 '+yen(st.latest.cost)+' より '+pct+'% 高い（社長の承認が必要です）');
+      }
+    });
+    const total = sub+tax;
+    if(total >= set.approval) { reasons.push('金額 '+yen(total)+'（'+Math.round(set.approval/10000)+'万円以上）'); warns.push('⚠ 合計が '+Math.round(set.approval/10000)+'万円以上です（社長の承認が必要です）'); }
+    return { sub, tax, total, warns, reasons };
+  },
+  pUpdateCalc(){
+    const r = this.pCalc();
+    document.getElementById('pTotals').textContent = '小計 '+yen(r.sub)+'　税 '+yen(r.tax)+'　合計 '+yen(r.total);
+    document.getElementById('pWarn').innerHTML = r.warns.map(w=>`<div class="pl-warn">${escapeHtml(w)}</div>`).join('');
+  },
+  async pSave(){
+    const msg = document.getElementById('pMsg'); msg.textContent='';
+    const sup = document.getElementById('pSup').value; if(!sup){ msg.textContent='仕入先を選んでください。'; return; }
+    const lines = this._pl.filter(L=>L.pid && Number(L.qty)>0);
+    if(!lines.length){ msg.textContent='商品と数量を入力してください（商品は候補から選んでください）。'; return; }
+    if(lines.some(L=>L.cost===''||Number(L.cost)<0)){ msg.textContent='仕入単価を入力してください。'; return; }
+    const r = this.pCalc(); const date = document.getElementById('pDate').value || todayStr();
+    const need = r.reasons.length>0;
+    const head = { supplier_id:sup, slip_no:document.getElementById('pSlip').value.trim()||null, purchase_date:date, received_date:date,
+      status: need?'pending_approval':'received', needs_approval:need, approval_reason: need? r.reasons.join(' / '):null,
+      subtotal:r.sub, tax_total:r.tax, total:r.total, memo:document.getElementById('pMemo').value.trim()||null, created_by:(this.me&&this.me.name)||null };
+    const ins = await sb.from('purchases').insert(head).select('id').single();
+    if(ins.error){ msg.textContent='登録に失敗: '+ins.error.message; return; }
+    const items = lines.map(L=>{ const p=this.products.find(x=>x.id===L.pid)||{}; const q=Number(L.qty), c=Number(L.cost);
+      return { purchase_id:ins.data.id, product_id:L.pid, name_raw:p.name||L.text, qty:q, unit_cost:c, tax_rate:L.rate, amount:Math.round(q*c) }; });
+    const it = await sb.from('purchase_items').insert(items);
+    if(it.error){ await sb.from('purchases').delete().eq('id',ins.data.id); msg.textContent='明細の登録に失敗: '+it.error.message; return; }
+    this._pl = [this.pNewLine(), this.pNewLine(), this.pNewLine()]; this._costRows = null;
+    document.getElementById('pSlip').value=''; document.getElementById('pMemo').value='';
+    this.pRenderLines();
+    msg.textContent = need ? '登録しました（承認待ち）。社長の承認後に入荷済になります。' : '登録しました（入荷済）。';
+    toast(msg.textContent);
+  },
+  // ---------- 仕入履歴・単価 ----------
+  STAT_LABEL: { draft:'下書き', pending_approval:'承認待ち', ordered:'発注済', received:'入荷済', rejected:'却下', cancelled:'取消' },
+  async pOpenHist(){
+    await Promise.all([this.loadSuppliers(), this.loadCosts(true), this.pSettings()]);
+    const s = document.getElementById('phSup'); const cur = s.value; s.innerHTML = this.supOptions(true); s.value = cur||'';
+    document.getElementById('pProdList').innerHTML = this.products.map(p=>`<option value="${escapeHtml(p.name)} [${escapeHtml(p.code||'')}]"></option>`).join('');
+    await this.pLoadHist();
+  },
+  async pLoadHist(){
+    const box = document.getElementById('pHistList'); box.innerHTML = '<div class="empty">読み込み中…</div>';
+    let q = sb.from('purchases').select('*, suppliers(name), purchase_items(*)').order('purchase_date',{ascending:false}).order('created_at',{ascending:false}).limit(200);
+    const f = document.getElementById('phFrom').value, t = document.getElementById('phTo').value, s = document.getElementById('phSup').value, st = document.getElementById('phStat').value;
+    if(f) q = q.gte('purchase_date',f); if(t) q = q.lte('purchase_date',t); if(s) q = q.eq('supplier_id',s); if(st) q = q.eq('status',st);
+    const { data, error } = await q;
+    if(error){ box.innerHTML = '<div class="empty">読み込めませんでした: '+escapeHtml(error.message)+'</div>'; return; }
+    this._ph = data||[];
+    if(!this._ph.length){ box.innerHTML = '<div class="empty">仕入履歴がありません。</div>'; return; }
+    const isOwner = this.me && this.me.role==='owner';
+    box.innerHTML = this._ph.map(p=>`<details class="card" style="margin-bottom:8px;padding:10px 14px;">
+      <summary style="cursor:pointer;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <b>${escapeHtml(p.purchase_date)}</b><span>${escapeHtml((p.suppliers&&p.suppliers.name)||'')}</span>
+        <span class="hint">${(p.purchase_items||[]).length}品目${p.slip_no?' ・伝票 '+escapeHtml(p.slip_no):''}</span>
+        <span style="margin-left:auto;font-weight:800;">${yen(p.total)}</span><span class="st-pill st-${p.status}">${this.STAT_LABEL[p.status]||p.status}</span></summary>
+      ${p.approval_reason?`<div class="pl-warn">承認理由: ${escapeHtml(p.approval_reason)}</div>`:''}
+      <div class="tbl-wrap" style="margin-top:8px;"><table><thead><tr><th>商品</th><th class="num">数量</th><th class="num">仕入単価</th><th class="num">金額</th></tr></thead><tbody>
+      ${(p.purchase_items||[]).map(i=>`<tr style="cursor:pointer;" onclick="App.pPriceShow('${i.product_id||''}')"><td>${escapeHtml(i.name_raw)}</td><td class="num">${Number(i.qty)}</td><td class="num">${yen(i.unit_cost)}</td><td class="num">${yen(i.amount)}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        ${p.status==='pending_approval' && isOwner ? `<button class="btn btn-sm btn-accent" onclick="App.pApprove('${p.id}',true)">承認</button><button class="btn btn-sm btn-danger" onclick="App.pApprove('${p.id}',false)">却下</button>` : (p.status==='pending_approval'?'<span class="hint">社長の承認待ちです。</span>':'')}
+        ${['received','pending_approval'].includes(p.status)?`<button class="btn btn-sm" onclick="App.pCancel('${p.id}')">取消</button>`:''}
+        ${p.approved_by?`<span class="hint">承認: ${escapeHtml(p.approved_by)}</span>`:''}${p.memo?`<span class="hint">メモ: ${escapeHtml(p.memo)}</span>`:''}
+      </div></details>`).join('');
+  },
+  async pApprove(id, ok){
+    if(!confirm(ok?'この仕入を承認しますか？':'この仕入を却下しますか？')) return;
+    const upd = ok ? { status:'received', approved_by:(this.me&&this.me.name)||'社長', approved_at:new Date().toISOString() } : { status:'rejected' };
+    const { error } = await sb.from('purchases').update(upd).eq('id',id);
+    if(error){ toast('失敗: '+error.message); return; }
+    this._costRows = null; await this.pOpenHist();
+  },
+  async pCancel(id){
+    if(!confirm('この仕入を取り消しますか？')) return;
+    const { error } = await sb.from('purchases').update({ status:'cancelled' }).eq('id',id);
+    if(error){ toast('失敗: '+error.message); return; }
+    this._costRows = null; await this.pOpenHist();
+  },
+  pPriceFromInput(){ const p = this.pFindProduct(document.getElementById('ppQ').value); if(p) this.pPriceShow(p.id); },
+  async pPriceShow(pid){
+    if(!pid) return;
+    if(!this._costRows) await this.loadCosts(true);
+    const p = this.products.find(x=>x.id===pid); const box = document.getElementById('pPrice');
+    document.getElementById('ppQ').value = p ? (p.name+' ['+(p.code||'')+']') : '';
+    const st = this.costStats(pid);
+    if(!st){ box.innerHTML = '<div class="empty">'+escapeHtml(p?p.name:'')+'：仕入履歴がまだありません。</div>'; return; }
+    box.innerHTML = `<div style="font-weight:800;margin-bottom:6px;">${escapeHtml(p?p.name:'')}</div>
+      <div class="row"><div class="field"><label>最新（${escapeHtml(st.latest.date)} ${escapeHtml(st.latest.sup)}）</label><b>${yen(st.latest.cost)}</b></div>
+      <div class="field"><label>平均</label><b>${yen(st.avg)}</b></div><div class="field"><label>最安</label><b>${yen(st.min)}</b></div><div class="field"><label>最高</label><b>${yen(st.max)}</b></div></div>
+      <div class="tbl-wrap"><table><thead><tr><th>日付</th><th>仕入先</th><th class="num">数量</th><th class="num">仕入単価（税抜）</th></tr></thead><tbody>
+      ${st.rows.slice(0,20).map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.sup)}</td><td class="num">${r.qty}</td><td class="num">${yen(r.cost)}</td></tr>`).join('')}</tbody></table></div>`;
+  },
+  focusProduct(pid){ this.showTab('p-history'); setTimeout(()=>this.pPriceShow(pid), 50); }
+});
+// showTab: handle purchase tabs and all tab ids
+(function(){
+  const orig = App.showTab;
+  App.showTab = function(tab){
+    if(!this.canTab(tab) || !this.tabInMode(tab)) tab = this.defaultTab();
+    if(this.PURCH_TABS.includes(tab)){
+      this._curTab = tab;
+      this.ALL_TABS.forEach(t=>{ const v = document.getElementById('view-'+t); if(v) v.hidden = (t!==tab); const b = document.getElementById('tab-'+t); if(b) b.classList.toggle('active', t===tab); });
+      if(tab==='p-entry') this.pOpenEntry();
+      if(tab==='p-history') this.pOpenHist();
+      if(tab==='p-supplier') this.pOpenSupplier();
+      return;
+    }
+    // hide purchase views when switching to a normal tab
+    this.PURCH_TABS.forEach(t=>{ const v = document.getElementById('view-'+t); if(v) v.hidden = true; });
+    return orig.call(this, tab);
+  };
+})();
+// pane <-> parent messaging (split view): clicking a product in 販売 shows its 仕入 price in 仕入
+window.addEventListener('resize', ()=>App.fitSplit && App.fitSplit());
+window.addEventListener('message', e=>{
+  if(e.origin !== location.origin) return;
+  const d = e.data || {};
+  if(d.t==='prodFocus'){
+    if(PANE==='purchase') App.focusProduct(d.id);
+    else if(!PANE){ const f = document.getElementById('frP'); if(f && f.contentWindow) f.contentWindow.postMessage(d, location.origin); }
+  }
+});
 
 App.init();
 </script>
