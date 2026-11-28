@@ -91,6 +91,13 @@
   #itemsTable .orig{font-size:12px;color:#8a5200;background:#fff4e0;border-radius:4px;padding:2px 7px;margin:3px 2px 0;}
   #itemsTable tfoot td{background:#eef6f1;border-top:2px solid #9fbbad;}
   #itemsTable .entry-row input{background:#fff;border-color:#c3d4ca;}
+  #itemsTable .costcol{display:none;}
+  body.can-cost #itemsTable .costcol{display:table-cell;}
+  #itemsTable td.costcol{text-align:right;font-variant-numeric:tabular-nums;padding-top:9px;font-size:13px;cursor:pointer;}
+  #itemsTable td.costcol .gp{font-weight:800;}
+  #itemsTable td.costcol .gp.low{color:#b8372a;}
+  #itemsTable td.costcol .gp.neg{color:#fff;background:#b8372a;border-radius:4px;padding:1px 5px;}
+  #itemsTable td.costcol .sub{display:block;font-size:11px;color:#6b7b73;font-weight:400;}
 
   .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em;}
   .pill-8{background:var(--accent-soft);color:var(--tax8);}
@@ -356,7 +363,7 @@
       </div>
 
       <div class="card yz">
-        <div class="yz-band">売上伝票 — 品目 <span id="itemCount" style="font-weight:700;margin-left:6px;"></span></div>
+        <div class="yz-band">売上伝票 — 品目 <span id="itemCount" style="font-weight:700;margin-left:6px;"></span> <span id="costBasisBox" style="display:none;margin-left:14px;font-size:12px;font-weight:400;"></span></div>
         <div class="hint" style="margin:8px 2px;">商品コード（JANでも可）か商品名の一部を入力 → 候補を選択（Enter）→ 数量 → 単価。いちばん下の「＋」行がいつでも入力できる空行です。</div>
         <div class="tbl-wrap">
         <table id="itemsTable">
@@ -367,6 +374,8 @@
               <th style="width:92px;">数量</th>
               <th style="width:88px;">単位</th>
               <th style="width:112px;">単価(税込)</th>
+              <th class="costcol" style="width:92px;">仕入単価<br><span id="costBasisLbl" style="font-weight:400;font-size:11px;"></span></th>
+              <th class="costcol" style="width:72px;">粗利率</th>
               <th style="width:74px;">税率</th>
               <th style="width:96px;">金額</th>
               <th style="width:34px;"></th>
@@ -385,6 +394,7 @@
               <td><input id="qaQty" type="number" step="any" class="num" placeholder="数量" value="1" onkeydown="App.qaKey(event,'qaUnit')"></td>
               <td><input id="qaUnit" type="text" list="unitOptions" class="num" placeholder="単位" onkeydown="App.qaKey(event,'qaPrice')"></td>
               <td><input id="qaPrice" type="number" step="any" class="num" placeholder="単価(税込)" onkeydown="App.qaKey(event,'add')"></td>
+              <td class="costcol"></td><td class="costcol"></td>
               <td><select id="qaTax"><option value="8">8%</option><option value="10" selected>10%</option></select></td>
               <td><button class="btn btn-accent btn-sm" onclick="App.qaAdd()">追加</button></td>
               <td></td>
@@ -1725,7 +1735,7 @@ const App = {
   renderItemsTable(){
     const body = document.getElementById('itemsBody');
     if(!this.items.length){
-      body.innerHTML = `<tr><td colspan="8" class="empty">まだ品目が追加されていません。上で注文を貼り付けて解析するか、直接追加してください。</td></tr>`;
+      body.innerHTML = `<tr><td colspan="10" class="empty">まだ品目が追加されていません。上で注文を貼り付けて解析するか、直接追加してください。</td></tr>`;
     } else {
       body.innerHTML = this.items.map((row,idx)=>{
         const amount = Math.round((row.qty||0)*(row.unit_price||0)*100)/100;
@@ -1765,6 +1775,8 @@ const App = {
             ${matched && matched.unit && (row.unit||'')!==matched.unit ? `<div class="refbox"><div class="refprice" onclick="App.useMasterUnit(${idx})">マスター単位: <b>${escapeHtml(matched.unit)}</b>（クリックで戻す）</div></div>` : ''}</td>
           <td><input type="number" step="any" value="${row.unit_price}" class="num" data-col="price" oninput="App.items[${idx}].unit_price=parseFloat(this.value)||0; App.updateRowAmount(${idx});">
             ${row._refs && !row.unit_price ? `<div class="refbox"><div class="refhead">他の取引先の単価（クリックで入力）${row._refWarn?' ※入数未設定':''}</div>${row._refs.map((r,k)=>`<div class="refprice" onclick="App.applyRefPrice(${idx},${k})">¥${r.price.toLocaleString('ja-JP')} <span>${escapeHtml(r.customer)} ${escapeHtml((r.date||'').slice(5))}</span></div>`).join('')}</div>` : ''}</td>
+          <td class="costcol" id="costCell-${idx}" onclick="App.focusCost(${idx})" title="クリックで右側に仕入履歴を表示">${this.costCellHtml(idx)}</td>
+          <td class="costcol" id="gpCell-${idx}" onclick="App.focusCost(${idx})">${this.gpCellHtml(idx)}</td>
           <td>
             <select onchange="App.items[${idx}].tax_rate=parseFloat(this.value); App.updateRowAmount(${idx});">
               <option value="8" ${row.tax_rate==8?'selected':''}>8%</option>
@@ -1952,6 +1964,7 @@ const App = {
     const amount = Math.round((row.qty||0)*(row.unit_price||0)*100)/100;
     const cell = document.getElementById('amountCell-'+idx);
     if(cell) cell.textContent = yen(amount);
+    const g = document.getElementById('gpCell-'+idx); if(g) g.innerHTML = this.gpCellHtml(idx);
     this.recalcTotals();
   },
 
@@ -3362,6 +3375,7 @@ Object.assign(App, {
   applyRole(){
     if(!this._modeInit) this.initMode();
     this.ALL_TABS.forEach(t=>{ const b = document.getElementById('tab-'+t); if(b) b.hidden = !(this.canTab(t) && this.tabInMode(t)); });
+    if(!this._costInit && this.me && PANE!=='purchase'){ this._costInit=true; this.initCost(); }
   },
   defaultTab(){
     if(this.mode==='purchase') return (this.me && this.me.role==='purchaser') ? 'p-entry' : 'p-history';
@@ -3392,7 +3406,8 @@ Object.assign(App, {
     if(this._pset) return this._pset;
     const { data } = await sb.from('purchase_settings').select('key,value');
     const m = {}; (data||[]).forEach(r=>m[r.key]=Number(r.value));
-    this._pset = { approval: m.approval_amount||200000, upPct: m.price_up_pct||10 };
+    const t = {}; (data||[]).forEach(r=>t[r.key]=r.value);
+    this._pset = { approval: m.approval_amount||200000, upPct: m.price_up_pct||10, basis: ['latest','avg','max','min'].includes(t.cost_basis)?t.cost_basis:'avg', basisN: Math.max(1,parseInt(t.cost_basis_n)||3) };
     return this._pset;
   },
   // ---------- 仕入先 ----------
@@ -3616,6 +3631,72 @@ window.addEventListener('message', e=>{
     else if(!PANE){ const f = document.getElementById('frP'); if(f && f.contentWindow) f.contentWindow.postMessage(d, location.origin); }
   }
 });
+
+
+Object.assign(App, {
+  canCost(){ return !PANE_IS_SALES_ONLY() && this.me && (this.me.role==='owner'||this.me.role==='office'); },
+  BASIS_LABEL: { latest:'最新', avg:'平均', max:'最高', min:'最低' },
+  // 販売原価（税抜）: 基準に従い直近N回の仕入から算出
+  costOf(pid){
+    if(!pid || !this._costRows || !this._pset) return null;
+    const rows = this._costRows.filter(r=>r.pid===pid);
+    if(!rows.length) return null;
+    const b = this._pset.basis, n = b==='latest' ? 1 : this._pset.basisN;
+    const cs = rows.slice(0,n).map(r=>r.cost);
+    const v = b==='max' ? Math.max(...cs) : b==='min' ? Math.min(...cs) : cs.reduce((a,c)=>a+c,0)/cs.length;
+    return { cost:v, n:cs.length, last:rows[0] };
+  },
+  costLabel(){
+    if(!this._pset) return '';
+    const b=this._pset.basis, n=this._pset.basisN;
+    return b==='latest' ? '最新' : `直近${n}回${this.BASIS_LABEL[b]}`;
+  },
+  costCellHtml(idx){
+    if(!this.canCost()) return '';
+    const row = this.items[idx]; if(!row || !row.product_id) return '<span style="color:#9aa">—</span>';
+    const c = this.costOf(row.product_id);
+    if(!c) return '<span style="color:#9aa" title="仕入履歴なし">履歴なし</span>';
+    return `¥${(Math.round(c.cost*10)/10).toLocaleString('ja-JP')}<span class="sub">税抜</span>`;
+  },
+  gpCellHtml(idx){
+    if(!this.canCost()) return '';
+    const row = this.items[idx]; if(!row || !row.product_id || !(row.unit_price>0)) return '';
+    const c = this.costOf(row.product_id); if(!c) return '';
+    const ex = row.unit_price/(1+(row.tax_rate||10)/100);
+    const gp = (ex - c.cost)/ex*100;
+    const cls = gp<0 ? 'neg' : gp<10 ? 'low' : '';
+    return `<span class="gp ${cls}">${gp.toFixed(1)}%</span>${gp<0?'<span class="sub" style="color:#b8372a">原価割れ</span>':''}`;
+  },
+  focusCost(idx){
+    const row = this.items[idx]; if(!row || !row.product_id) return;
+    try{ if(window.parent && window.parent!==window) window.parent.postMessage({t:'prodFocus', id:row.product_id}, location.origin); }catch(e){}
+  },
+  async initCost(){
+    if(!this.canCost()) return;
+    document.body.classList.add('can-cost');
+    await Promise.all([this.loadCosts(), this.pSettings()]);
+    const l = document.getElementById('costBasisLbl'); if(l) l.textContent = this.costLabel();
+    this.renderCostBasisUi();
+    if(this.items && this.items.length) this.renderItemsTable();
+  },
+  renderCostBasisUi(){
+    const host = document.getElementById('costBasisBox'); if(!host || !this._pset) return;
+    const isOwner = this.me && this.me.role==='owner', p=this._pset;
+    host.style.display = '';
+    host.innerHTML = `販売原価: <select id="cbSel" style="width:auto;display:inline-block;padding:2px 6px;font-size:12px;" ${isOwner?'':'disabled'} onchange="App.saveCostBasis()">`+
+      Object.entries(this.BASIS_LABEL).map(([k,v])=>`<option value="${k}" ${p.basis===k?'selected':''}>${v}</option>`).join('')+
+      `</select> 直近 <input id="cbN" type="number" min="1" max="20" value="${p.basisN}" style="width:48px;display:inline-block;padding:2px 4px;font-size:12px;" ${isOwner?'':'disabled'} onchange="App.saveCostBasis()"> 回`;
+  },
+  async saveCostBasis(){
+    const b = document.getElementById('cbSel').value, n = Math.max(1,Math.min(20,parseInt(document.getElementById('cbN').value)||3));
+    const { error } = await sb.from('purchase_settings').upsert([{key:'cost_basis',value:b},{key:'cost_basis_n',value:String(n)}], {onConflict:'key'});
+    if(error){ toast('保存できませんでした: '+error.message); return; }
+    this._pset.basis=b; this._pset.basisN=n;
+    const l = document.getElementById('costBasisLbl'); if(l) l.textContent = this.costLabel();
+    this.renderItemsTable(); toast('販売原価の基準を保存しました');
+  }
+});
+function PANE_IS_SALES_ONLY(){ return false; }
 
 App.init();
 </script>
