@@ -926,6 +926,9 @@ function parseLines(text){
             pending.forEach(n => skipped.push(n));
           }
           pending = [];
+          // 「冷麺スープ麺 10ずつ」= スープと麺を別々に10ずつ
+          const sm = m[4] && name.match(/^(.*?)(スープ)[・\/\s]*(麺|めん|メン)$/);
+          if(sm){ out.push({ name:sm[1]+'スープ', qty, unit, generic }); out.push({ name:sm[1]+'麺', qty, unit, generic }); continue; }
           out.push({ name, qty, unit, generic });
         } else {
           pending.push(seg);
