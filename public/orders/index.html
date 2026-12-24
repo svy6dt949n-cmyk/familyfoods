@@ -701,6 +701,7 @@
               <th style="width:120px;">JANコード</th>
               <th style="width:110px;">単位</th>
               <th style="width:90px;">入数</th>
+              <th style="width:90px;" title="1単位あたりの重さ(kg)。kgで注文されたら単位数に換算">1単位kg</th>
               <th style="width:90px;">区分</th>
               <th style="width:70px;">税率</th>
               <th style="width:100px;">状態</th>
@@ -1660,9 +1661,20 @@ const App = {
     this.renderItemsTable();
   },
 
+  // 「10kg」で注文されたが商品が 1袋=5kg のとき → 数量2袋に換算
+  applyWeight(row){
+    const p = row && row.product_id ? this.products.find(x=>x.id===row.product_id) : null;
+    const w = p ? Number(p.unit_kg) : 0;
+    const u = (row && row.unit || '').toLowerCase();
+    if(!(w>0) || !['kg','キロ','g'].includes(u) || !p.unit || ['kg','キロ','g'].includes(p.unit)) return false;
+    const kg = u==='g' ? row.qty/1000 : row.qty;
+    row.qty = Math.round(kg/w*100)/100; row.unit = p.unit; row._unitFromText = false;
+    return true;
+  },
   async fillLatestPrice(idx){
     const row = this.items[idx];
     if(!row || !row.product_id || !this.selectedCustomer) return;
+    if(this.applyWeight(row)){ toast(`${row.name_raw}: kg注文を ${row.qty}${row.unit} に換算しました`); this.renderItemsTable(); }
     const product = this.products.find(p=>p.id===row.product_id);
     const caseQty = product && Number(product.case_qty) > 0 ? Number(product.case_qty) : null;
     const isCaseUnit = u => this.CASE_UNITS.includes(u||'');
@@ -1820,7 +1832,7 @@ const App = {
     }).sort((a,b)=> a.name.localeCompare(b.name, 'ja'));
 
     if(!filtered.length){
-      body.innerHTML = `<tr><td colspan="8" class="empty">一致する商品がありません。</td></tr>`;
+      body.innerHTML = `<tr><td colspan="9" class="empty">一致する商品がありません。</td></tr>`;
       return;
     }
     body.innerHTML = filtered.map(p=>`
@@ -1830,6 +1842,7 @@ const App = {
         <td><input value="${escapeAttr(p.jan_code||'')}" onkeydown="if(event.key==='Enter')this.blur();" onchange="App.updateProductField('${p.id}','jan_code',this.value||null)"></td>
         <td><input type="text" list="unitOptions" value="${escapeAttr(p.unit||'')}" placeholder="単位" onkeydown="if(event.key==='Enter')this.blur();" onchange="App.updateProductField('${p.id}','unit',this.value||null)"></td>
         <td><input type="number" step="any" min="0" class="num" value="${p.case_qty!=null?p.case_qty:''}" placeholder="例: 12" onkeydown="if(event.key==='Enter')this.blur();" onchange="App.updateProductField('${p.id}','case_qty',this.value?parseFloat(this.value):null)"></td>
+        <td><input type="number" step="any" min="0" class="num" value="${p.unit_kg!=null?p.unit_kg:''}" placeholder="例: 5" onkeydown="if(event.key==='Enter')this.blur();" onchange="App.updateProductField('${p.id}','unit_kg',this.value?parseFloat(this.value):null)"></td>
         <td>
           <select onchange="App.updateProductField('${p.id}','category',this.value)">
             <option value="general" ${(p.category||'general')==='general'?'selected':''}>一般</option>
