@@ -1008,6 +1008,7 @@ const App = {
 
   async init(){
     document.getElementById('orderDate').value = todayStr();
+    document.getElementById('deliveryDate').value = todayStr();
     // Enter in the order table moves to the next cell: 数量 → 単位 → 単価 → next row's 数量 (Shift+Enter goes back)
     document.getElementById('itemsBody').addEventListener('keydown', ev=>{
       if(ev.key!=='Enter' || ev.isComposing || ev.keyCode===229) return;
@@ -1368,7 +1369,7 @@ const App = {
       this.items = d.items || [];
       document.getElementById('rawText').value = d.rawText || '';
       if(d.orderDate) document.getElementById('orderDate').value = d.orderDate;
-      document.getElementById('deliveryDate').value = d.deliveryDate || '';
+      document.getElementById('deliveryDate').value = d.deliveryDate || todayStr();
       this.renderItemsTable();
       toast('保存されていなかった注文を復元しました。');
     }catch(e){ this.clearDraft(); }
@@ -2029,7 +2030,7 @@ const App = {
       if(!row.name_raw || !row.qty){ msgEl.textContent='品目名と数量をすべて入力してください。'; return; }
     }
     const orderDate = document.getElementById('orderDate').value || todayStr();
-    const deliveryDate = document.getElementById('deliveryDate').value || null;
+    const deliveryDate = document.getElementById('deliveryDate').value || todayStr();
     const rawText = document.getElementById('rawText').value;
 
     // same customer + same delivery day already has a confirmed order? offer to add to it
