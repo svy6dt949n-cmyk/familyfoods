@@ -313,7 +313,7 @@
       <div class="card">
         <h2>取引先選択</h2>
         <div class="field">
-          <input id="custSearch" placeholder="取引先名・コード・担当者で検索" oninput="App.renderCustomerList()">
+          <input id="custSearch" placeholder="取引先名・コード・担当者で検索" oninput="App.renderCustomerList()" onfocus="App.custListExpanded=true;App.renderCustomerList()">
         </div>
         <button id="custToggle" class="btn btn-sm" style="margin-bottom:12px;" onclick="App.toggleCustList()">取引先一覧を表示</button>
         <div id="custList"></div>
