@@ -1745,6 +1745,7 @@ const App = {
         const orig = row._orig!=null ? row._orig : row.name_raw;
         const showOrig = orig && (isNew || row._first || (matched && normalize(orig)!==normalize(matched.name)));
         const codeVal = matched ? (matched.code||'0000') : (row._jan||'0000');
+        row._u0 = row.unit;
         return `<tr>
           <td class="num" style="font-weight:700;color:#4b6358;text-align:center;">${idx+1}</td>
           <td class="prod-cell">
@@ -1769,9 +1770,10 @@ const App = {
             ${row._jan && row._jan!==codeVal ? `<div class="irisu">JAN ${escapeHtml(row._jan)}</div>` : ''}
             ${row._expiry ? `<div class="irisu">期限 ${escapeHtml(row._expiry)}</div>` : ''}
             ${matched && Number(matched.case_qty)>0 ? `<div class="irisu">入数 ${Number(matched.case_qty)}</div>` : ''}
+            ${matched && !(Number(matched.case_qty)>0) && this.CASE_UNITS.includes(row.unit||'') ? `<div class="orig" style="color:#b8372a;background:#fbeae8;">入数が未設定です。単価は1個分のままです（商品マスターで入数を入力）</div>` : ''}
           </td>
           <td><input type="number" step="any" value="${row.qty}" class="num" data-col="qty" oninput="App.items[${idx}].qty=parseFloat(this.value)||0; App.updateRowAmount(${idx});"></td>
-          <td><input type="text" list="unitOptions" class="num" data-col="unit" value="${escapeAttr(row.unit||'')}" placeholder="単位" oninput="App.items[${idx}].unit=this.value;" onchange="App.updateRowAmount(${idx}); App.renderItemsTable();">
+          <td><input type="text" list="unitOptions" class="num" data-col="unit" value="${escapeAttr(row.unit||'')}" placeholder="単位" oninput="App.items[${idx}].unit=this.value;" onchange="App.unitChanged(${idx})">
             ${matched && matched.unit && (row.unit||'')!==matched.unit ? `<div class="refbox"><div class="refprice" onclick="App.useMasterUnit(${idx})">マスター単位: <b>${escapeHtml(matched.unit)}</b>（クリックで戻す）</div></div>` : ''}</td>
           <td><input type="number" step="any" value="${row.unit_price}" class="num" data-col="price" oninput="App.items[${idx}].unit_price=parseFloat(this.value)||0; App.updateRowAmount(${idx});">
             ${row._refs && !row.unit_price ? `<div class="refbox"><div class="refhead">他の取引先の単価（クリックで入力）${row._refWarn?' ※入数未設定':''}</div>${row._refs.map((r,k)=>`<div class="refprice" onclick="App.applyRefPrice(${idx},${k})">¥${r.price.toLocaleString('ja-JP')} <span>${escapeHtml(r.customer)} ${escapeHtml((r.date||'').slice(5))}</span></div>`).join('')}</div>` : ''}</td>
@@ -1952,6 +1954,17 @@ const App = {
     this.renderItemsTable();
   },
 
+  // 単位を ケース⇔個 に切り替えたら、入数で単価を換算（ケース単価 = 個単価 × 入数）
+  unitChanged(idx){
+    const row = this.items[idx]; if(!row) return;
+    const p = this.products.find(x=>x.id===row.product_id);
+    const q = p && Number(p.case_qty)>0 ? Number(p.case_qty) : 0;
+    const was = this.CASE_UNITS.includes(row._u0||''), now = this.CASE_UNITS.includes(row.unit||'');
+    if(q && row.unit_price>0 && was!==now){
+      row.unit_price = Math.round((now ? row.unit_price*q : row.unit_price/q)*100)/100;
+    }
+    this.updateRowAmount(idx); this.renderItemsTable();
+  },
   useMasterUnit(idx){
     const row = this.items[idx]; if(!row) return;
     const p = this.products.find(x=>x.id===row.product_id);
