@@ -110,7 +110,7 @@ const [month,setMonth]=useState(()=>{
       const [emps,reqs]=await Promise.all([db.getEmployees(),db.getRequests()]);
       setEmployees(emps); setRequests(reqs);
       const savedId=localStorage.getItem(LS_LOGIN);
-      if(savedId&&!loggedIn){const acc=emps.find(e=>e.login_id===savedId);if(acc)setLoggedIn(acc);}
+      if(savedId&&!loggedIn){const acc=emps.find(e=>e.login_id===savedId);if(acc&&!acc.retired_at)setLoggedIn(acc);}
     }catch(e){showToast("DB接続エラー","error");}
     finally{if(showLoad)setLoading(false);}
   }
@@ -125,7 +125,7 @@ const [month,setMonth]=useState(()=>{
   function showToast(msg,type="success"){setToast({msg,type});setTimeout(()=>setToast(null),3200);}
 
   function login(loginId,password){
-    const acc=employees.find(a=>a.login_id===loginId&&a.password===password&&a.role!=="pending");
+    const acc=employees.find(a=>a.login_id===loginId&&a.password===password&&a.role!=="pending"&&!a.retired_at);
     if(!acc){showToast(t("IDまたはパスワードが違います","ID 또는 비밀번호가 틀립니다"),"error");return;}
     try{localStorage.setItem(LS_LOGIN,acc.login_id);}catch(e){}
     setLoggedIn(acc);
@@ -184,6 +184,15 @@ const [month,setMonth]=useState(()=>{
       setEmployees(p=>p.filter(e=>e.id!==id));
       setRequests(p=>p.filter(r=>r.emp_id!==id));
       showToast(t("削除しました","삭제 완료"),"warn");
+    }catch(e){showToast(t("出退勤記録があるため削除できません。「退職」処理をしてください","출퇴근 기록이 있어 삭제할 수 없습니다. '퇴사' 처리를 해주세요"),"error");}
+  }
+
+  async function retireEmployee(id,retire){
+    try{
+      const retired_at=retire?new Date(Date.now()+9*3600*1000).toISOString().slice(0,10):null;
+      await db.updateEmployee(id,{retired_at});
+      setEmployees(p=>p.map(e=>e.id===id?{...e,retired_at}:e));
+      showToast(retire?t("退職処理しました","퇴사 처리 완료"):t("復職させました","복직 처리 완료"),retire?"warn":"success");
     }catch(e){showToast(t("エラーが発生しました","오류 발생"),"error");}
   }
 
@@ -302,7 +311,7 @@ const [month,setMonth]=useState(()=>{
   function nextMonth(){if(month===11){setYear(y=>y+1);setMonth(0);}else setMonth(m=>m+1);}
 
   const warn=getWarnings();
-  const pendingList=requests.filter(r=>r.status==="pending");
+  const pendingList=requests.filter(r=>r.status==="pending"&&!employees.find(e=>e.id===r.emp_id)?.retired_at);
   const dayLabels=lang==="ja"?DAY_LABELS_JP:DAY_LABELS_KO;
   // 반려 후 2일 지나면 자동 숨김
   function isExpiredRejected(r){
@@ -378,7 +387,8 @@ const [month,setMonth]=useState(()=>{
                 {loggedIn.role==="admin"
                   ? <AdminView {...shared} allAccounts={employees}
                       addEmployee={addEmployee} updateEmployee={updateEmployee}
-                      deleteEmployee={deleteEmployee} resetPassword={resetPassword}/>
+                      deleteEmployee={deleteEmployee} resetPassword={resetPassword}
+                      retireEmployee={retireEmployee}/>
                   : <EmployeeView {...shared} currentUser={currentEmp}
                       onChangePassword={(pw)=>changePassword(currentEmp.id,pw)}/>
                 }
@@ -713,7 +723,7 @@ function EmployeeView({lang,t,currentUser,employees,requests,year,month,prevMont
 // ══════════════════════════════════════════════════════════════════
 function AdminView({lang,t,employees,allAccounts,requests,year,month,prevMonth,nextMonth,
   daysInMonth,firstDay,dayLabels,warn,getApproved,getAllForDate,approve,reject,
-  downloadCSV,pendingList,addEmployee,updateEmployee,deleteEmployee,resetPassword,loadData,showToast}){
+  downloadCSV,pendingList,addEmployee,updateEmployee,deleteEmployee,resetPassword,retireEmployee,loadData,showToast}){
   const [tab,setTab]=useState("calendar");
   const [filter,setFilter]=useState("all");
   const [dayModal,setDayModal]=useState(null);
@@ -721,7 +731,8 @@ function AdminView({lang,t,employees,allAccounts,requests,year,month,prevMonth,n
   const [editReqModal,setEditReqModal]=useState(null);
   const statusColor={approved:"#10b981",pending:"#f59e0b",rejected:"#ef4444"};
   const statusLabel={approved:t("承認済","승인"),pending:t("審査中","심사중"),rejected:t("却下","반려")};
-  const empOnly=employees.filter(e=>e.role==="employee");
+  const empOnly=employees.filter(e=>e.role==="employee"&&!e.retired_at);
+  const retiredList=(allAccounts||[]).filter(e=>e.role==="employee"&&e.retired_at);
 
   return (
     <div style={S.adminWrap}>
@@ -850,6 +861,7 @@ function AdminView({lang,t,employees,allAccounts,requests,year,month,prevMonth,n
 
         {tab==="members"&&(
           <MembersTab lang={lang} t={t} employees={empOnly}
+            retiredEmployees={retiredList} retireEmployee={retireEmployee}
             addEmployee={addEmployee} updateEmployee={updateEmployee}
             deleteEmployee={deleteEmployee} resetPassword={resetPassword}
             requests={requests} approve={approve} reject={reject}
@@ -1183,13 +1195,14 @@ function AdminDirectForm({t,lang,employees,onConfirm,onClose}){
 // ══════════════════════════════════════════════════════════════════
 // 직원 관리 탭
 // ══════════════════════════════════════════════════════════════════
-function MembersTab({lang,t,employees,addEmployee,updateEmployee,deleteEmployee,resetPassword,
+function MembersTab({lang,t,employees,retiredEmployees=[],retireEmployee,addEmployee,updateEmployee,deleteEmployee,resetPassword,
   requests,onAddAdminRequest,onDeleteRequest,onUpdateLeave}){
   const EMPTY={name:"",nameKo:"",login_id:"",tempPassword:"temp1234",dept:"営業",selectedDayOff:"月",remainingPaidLeave:20};
   const [showForm,setShowForm]=useState(false);
   const [editId,setEditId]=useState(null);
   const [form,setForm]=useState(EMPTY);
   const [confirmDel,setConfirmDel]=useState(null);
+  const [confirmRetire,setConfirmRetire]=useState(null);
   const [resetModal,setResetModal]=useState(null);
   const [newTempPw,setNewTempPw]=useState("temp1234");
   const [showPw,setShowPw]=useState(false);
@@ -1259,11 +1272,55 @@ function MembersTab({lang,t,employees,addEmployee,updateEmployee,deleteEmployee,
               <button style={{...S.editBtn,background:"#fef9c3",color:"#854d0e"}}
                 onClick={()=>{setLeaveModal(emp);setNewLeave(emp.remaining_paid_leave);}}
                 title={t("有給日数を修正","유급일수 수정")}>✏️有給</button>
+              <button style={{...S.editBtn,background:"#ffedd5",color:"#9a3412"}}
+                onClick={()=>setConfirmRetire(emp)} title={t("退職処理","퇴사 처리")}>🚪{t("退職","퇴사")}</button>
               <button style={S.delBtn} onClick={()=>setConfirmDel(emp)}>🗑</button>
             </div>
           </div>
         ))}
       </div>
+
+      {retiredEmployees.length>0&&(
+        <div style={{marginTop:24}}>
+          <h3 style={{...S.secTitle,margin:"0 0 10px",color:"#6b7280"}}>{t("退職者","퇴사자")} ({retiredEmployees.length}{t("名","명")})</h3>
+          <div style={{display:"flex",flexDirection:"column",gap:8}}>
+            {retiredEmployees.map(emp=>(
+              <div key={emp.id} style={{...S.memberRow,opacity:0.75}}>
+                <div style={{display:"flex",gap:12,alignItems:"center",flex:1}}>
+                  <div style={S.smAv}>{emp.avatar}</div>
+                  <div>
+                    <div style={{fontWeight:700,fontSize:14}}>{lang==="ja"?emp.name:emp.name_ko}</div>
+                    <div style={{fontSize:12,color:"#6b7280"}}>{emp.dept} · {t("退職日","퇴사일")}: {emp.retired_at}</div>
+                  </div>
+                </div>
+                <button style={{...S.editBtn,background:"#dcfce7",color:"#166534"}}
+                  onClick={()=>retireEmployee(emp.id,false)}>{t("復職","복직")}</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {confirmRetire&&(
+        <div style={S.overlay} onClick={()=>setConfirmRetire(null)}>
+          <div style={{...S.modalBox,maxWidth:380}} onClick={e=>e.stopPropagation()}>
+            <h3 style={{...S.modalTitle,color:"#9a3412"}}>🚪 {t("退職処理しますか？","퇴사 처리할까요?")}</h3>
+            <p style={{fontSize:14,color:"#374151",marginBottom:8}}>
+              <strong>{lang==="ja"?confirmRetire.name:confirmRetire.name_ko}</strong>{t("さんを退職扱いにします。","님을 퇴사 처리합니다.")}
+            </p>
+            <p style={{fontSize:12,color:"#6b7280",marginBottom:20}}>
+              {t("ログインできなくなり、一覧・統計・承認待ちから外れます。出退勤・休暇の記録は残り、後で復職できます。","로그인이 막히고 목록·통계·승인대기에서 빠집니다. 출퇴근·휴가 기록은 그대로 남고, 나중에 복직시킬 수 있습니다.")}
+            </p>
+            <div style={{display:"flex",gap:8}}>
+              <button style={{...S.primaryBtn,background:"#ea580c"}}
+                onClick={()=>{retireEmployee(confirmRetire.id,true);setConfirmRetire(null);}}>
+                {t("退職処理","퇴사 처리")}
+              </button>
+              <button style={S.closeBtn} onClick={()=>setConfirmRetire(null)}>{t("キャンセル","취소")}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showForm&&(
         <div style={S.overlay} onClick={()=>setShowForm(false)}>
@@ -1703,7 +1760,7 @@ function AttendanceTab({ lang, t, employees }) {
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState("");
 
-  const empOnly = employees.filter(e => e.role === "employee");
+  const empOnly = employees.filter(e => e.role === "employee" && !e.retired_at);
 
   useEffect(() => {
     if (empOnly.length > 0 && !selectedEmpId) setSelectedEmpId(empOnly[0].id);
